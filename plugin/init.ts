@@ -24,7 +24,8 @@ type Snap = {
   limits: { fiveHour: Limit | null; week: Limit | null } | null
   dashboard: boolean
 }
-type Srv = { cost: number; created: number; updated: number; live: boolean; billed: number }
+type Srv = { cost: number; created: number; updated: number; live: boolean; billed: number; tokens: number; out: number }
+const LEVELS = ["off", "lite", "full", "ultra"]
 type Tone = "good" | "caution" | "bad" | "cold" | "none"
 
 const COLOR: Record<Tone, string> = {
@@ -60,6 +61,9 @@ const qualityTone = (s: number): Tone => (s >= 80 ? "good" : s >= QUALITY_FLOOR 
 export default plugin.defineWindow((ctx) => {
   const Server = ctx.GetService("Server")
   const Process = ctx.GetService("Process")
+  const Toast = ctx.GetService("Toast")
+  const System = ctx.GetService("System")
+  const Composer = ctx.GetService("Composer")
   const changed = ctx.CreateSignal()
 
   const snaps: Record<string, Snap | null> = {}
@@ -69,12 +73,16 @@ export default plugin.defineWindow((ctx) => {
   const open: Record<string, boolean> = {}
   const wasLive: Record<string, boolean> = {}
   const doneAt: Record<string, number> = {}
+  const turnStart: Record<string, number> = {}
+  const lastTurn: Record<string, number> = {}
+  const turns: Record<string, number> = {}
+  const pony: Record<string, boolean> = {}
   let lastSession = ""
   let python = ctx.options.python as string | undefined
 
-  async function helper(arg: string) {
+  async function helper(...args: string[]) {
     for (const exe of python ? [python] : ["python", "python3", "py"]) {
-      const out = await Process.RunAsync({ program: exe, args: ["-c", RUN, HELPER, arg], timeout: 30 })
+      const out = await Process.RunAsync({ program: exe, args: ["-c", RUN, HELPER, ...args], timeout: 30 })
       if (out.ok) {
         python = exe
         return out.stdout.trim().split("\n").pop() ?? ""
@@ -96,7 +104,13 @@ export default plugin.defineWindow((ctx) => {
         const s = res.json?.data ?? res.json
         const t = s?.tokens ?? {}
         const live = Number(s?.time?.busy ?? 0) > Number(s?.time?.idle ?? 0)
-        if (wasLive[sid] && !live) doneAt[sid] = Date.now()
+        const cost = Number(s?.cost ?? 0)
+        if (!wasLive[sid] && live) turnStart[sid] = srvs[sid]?.cost ?? cost
+        if (wasLive[sid] && !live) {
+          doneAt[sid] = Date.now()
+          lastTurn[sid] = Math.max(0, cost - (turnStart[sid] ?? cost))
+          turns[sid] = (turns[sid] ?? 0) + 1
+        }
         wasLive[sid] = live
         srvs[sid] = {
           cost: Number(s?.cost ?? 0),
@@ -104,6 +118,8 @@ export default plugin.defineWindow((ctx) => {
           updated: Number(s?.time?.idle ?? s?.time?.updated ?? 0),
           live,
           billed: Number(t.input ?? 0) + Number(t.cache?.read ?? 0) + Number(t.cache?.write ?? 0),
+          tokens: Number(t.input ?? 0) + Number(t.output ?? 0) + Number(t.cache?.read ?? 0) + Number(t.cache?.write ?? 0),
+          out: Number(t.output ?? 0),
         }
       }
     } finally {
@@ -127,6 +143,25 @@ export default plugin.defineWindow((ctx) => {
     }
   })
 
+  async function setLevel(sid: string, level: string) {
+    await helper("--level", level)
+    fetchedAt[sid] = 0
+    ensure(sid)
+  }
+
+  // No submit API exists, so these type the slash command and leave Enter to the user.
+  const slash = (cmd: string) => {
+    Composer.SetText(cmd)
+    Composer.Focus()
+  }
+
+  async function board() {
+    const out = await helper("--board")
+    if (!out || !out.includes("true")) Toast.Info("No Ponytail board yet", "The board is built by Ponytail's Claude Code band after a recorded turn.")
+  }
+
+  const link = (text: string, onPress: () => void) => ui.button({ text, variant: "ghost", size: "small", onPress })
+
   const mark = (id: string, tone: Tone, value: string, word: string, ring: number, badge?: string) =>
     ui.row({ key: id, gap: 5, align: "center" }, [
       badge
@@ -135,6 +170,74 @@ export default plugin.defineWindow((ctx) => {
       ui.text(value, { weight: "semibold", size: 13 }),
       ui.text(word, { size: 13 }),
     ])
+
+  // The Ponytail band row, ported from the Claude Code desktop band: compact, or detail mode with levels and metrics.
+  function ponytailRow(sid: string, now: number) {
+    const snap = snaps[sid]
+    const srv = srvs[sid]
+    const level = snap?.ponytail ?? "off"
+    const last = lastTurn[sid]
+    const n = turns[sid] ?? 0
+    const span0 = srv ? now - srv.created : 0
+    const cost = srv ? "$" + srv.cost.toFixed(2) : "$--"
+    const dot = ui.box({ w: 8, h: 8, radius: 4, fill: level === "off" ? "text-weaker" : "status-info" })
+    const toggle = () => {
+      pony[sid] = !pony[sid]
+      changed.Fire()
+    }
+    const review = () => slash("/ponytail-review")
+    const audit = () => slash("/ponytail-audit")
+
+    if (!pony[sid]) {
+      return ui.row({ w: "full", px: 14, py: 6, gap: 12, align: "center" }, [
+        ui.row({ gap: 6, align: "center", onPress: toggle, cursor: "pointer", help: "Show the four levels" }, [dot, ui.text(level, { size: 13 })]),
+        ui.text(cost, { size: 13 }),
+        ...(last !== undefined ? [ui.text("last $" + last.toFixed(2), { size: 13, color: "text-weak" })] : []),
+        ui.text(srv ? span(span0) : "--", { size: 13, color: "text-weak" }),
+        ui.spacer(),
+        link("Review", review),
+        link("Audit", audit),
+        link("Board", () => void board()),
+        link("Details", toggle),
+      ])
+    }
+
+    const col = (label: string, value: string, sub: string) =>
+      ui.col({ grow: 1, gap: 2 }, [
+        ui.text(label, { size: 12, color: "text-weak" }),
+        ui.text(value, { size: 20, weight: "semibold" }),
+        ui.text(sub, { size: 12, color: "text-weak", truncate: true }),
+      ])
+    const md = [
+      "**Task**",
+      "- cost: " + cost + (last !== undefined ? " (last $" + last.toFixed(2) + ")" : ""),
+      "- tokens: " + (srv ? tokens(srv.tokens) : "--"),
+      "- session time: " + (srv ? span(span0) : "--"),
+      "- ponytail: " + level,
+    ].join("\n")
+    return ui.col({ w: "full", px: 14, py: 8, gap: 8 }, [
+      ui.row({ gap: 4, align: "center" }, [
+        ...LEVELS.map((l) =>
+          ui.button({ key: "lvl-" + l, text: l, size: "small", variant: l === level ? "primary" : "ghost-muted", onPress: () => void setLevel(sid, l) }),
+        ),
+        ui.spacer(),
+        link("Copy", () => {
+          System.CopyText(md)
+          Toast.Success("Task copied as Markdown")
+        }),
+        link("Review", review),
+        link("Audit", audit),
+        link("Board", () => void board()),
+        link("Compact", toggle),
+      ]),
+      ui.divider(),
+      ui.row({ gap: 16 }, [
+        col("cost", cost, last !== undefined ? "last $" + last.toFixed(2) + (n ? " · avg $" + (srv!.cost / n).toFixed(2) : "") : ""),
+        col("tokens", srv ? tokens(srv.tokens) : "--", srv ? tokens(srv.out) + " out" + (n ? " · " + n + (n === 1 ? " turn" : " turns") : "") : ""),
+        col("session time", srv ? span(span0) : "--", n ? "avg " + span(span0 / n) + " / turn" : ""),
+      ]),
+    ])
+  }
 
   ctx.AddSlot({
     id: "hud",
@@ -219,7 +322,6 @@ export default plugin.defineWindow((ctx) => {
         ...(week ? [mark("week", limitTone(week.pct), Math.round(week.pct) + "%", "week", week.pct)] : []),
       ]
 
-      const pony = snap?.ponytail ?? "off"
       const details = open[sid]
         ? [
             ui.text(
@@ -238,9 +340,7 @@ export default plugin.defineWindow((ctx) => {
         { direction: "col", w: "full", fill: "surface-1", radius: 12, border: "border-weak" },
         [
           ui.row({ w: "full", px: 14, py: 10, gap: 12, align: "center" }, [
-            ui.box({ w: 56, h: 44, loop: pose === "idle" ? "slide:2.6:0:-1" : pose === "type" ? "slide:0.25:0:1" : undefined }, [
-              ui.image({ src: "clawd/" + pose + ".svg", w: 56, h: 44, fit: "contain", label: "Clawd: " + pose }),
-            ]),
+            ui.image({ src: "clawd/" + pose + ".svg", w: 56, h: 44, fit: "contain", label: "Clawd: " + pose }),
             ui.col({ grow: 1, shrink: true, gap: 8 }, [
               ui.row({ gap: 8, align: "center" }, [
                 ui.icon(icon, { size: 18, color: icon === "hud-database" ? "icon-strong" : COLOR[tone] }),
@@ -266,14 +366,7 @@ export default plugin.defineWindow((ctx) => {
             ]),
           ]),
           ui.divider(),
-          ui.row({ w: "full", px: 14, py: 7, gap: 14, align: "center" }, [
-            ui.row({ gap: 6, align: "center" }, [
-              ui.box({ w: 7, h: 7, radius: 4, fill: pony === "off" ? "text-weaker" : pony === "full" ? "status-info" : "status-warning" }),
-              ui.text(pony === "off" ? "ponytail off" : pony, { size: 13 }),
-            ]),
-            ui.text(srv ? "$" + srv.cost.toFixed(2) : "$--", { size: 13 }),
-            ui.text(srv ? span(now - srv.created) : "--", { size: 13, color: "text-weak" }),
-          ]),
+          ponytailRow(sid, now),
         ],
       )
     },

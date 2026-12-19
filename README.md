@@ -17,7 +17,9 @@ A small status band above the OpenCode Desktop composer. It is a port of the Tok
 | Cache (minutes left, or cold) | OpenCode session idle time; lifetime from Token Optimizer (1h or 5m), else 5m | Estimated |
 | 5 hours and week limits | Claude's usage endpoint, using the Claude Code login in `~/.claude/.credentials.json` | Yes, needs Claude Code signed in. Hidden when unavailable |
 | Clawd | Still frame per state: idle, typing (busy), done, worried, panic (limit 90%+), cold, asleep (30 min idle) | Yes, no SMIL animation |
-| Ponytail dot, cost, time | `~/.claude/.ponytail-active`, OpenCode session | Yes |
+| Ponytail row (level dot, cost, last turn, time, Review, Audit, Board, Details) | Level from OpenCode's `~/.config/opencode/.ponytail-active` (Claude's flag as fallback). Click the level or Details for the detail mode: off/lite/full/ultra buttons write that flag, plus cost, tokens and time columns and Copy | Yes |
+| Review, Audit | type `/ponytail-review` or `/ponytail-audit` into the composer (press Enter; plugins cannot submit) | Yes |
+| Board | opens `~/.config/ponytail/band/board.html` if it exists | Only if Claude Code's Ponytail band built one |
 | Dashboard button | runs Claude Token Optimizer's `measure.py dashboard --user` | Only if it is installed |
 
 Anything missing shows `--` or is hidden. Set `TOKEN_HUD_NO_LIMITS=1` to stop the limits request (the only network call; it sends your Claude token to api.anthropic.com, nowhere else).
@@ -55,6 +57,6 @@ If Python is not named `python`, `python3` or `py`, set the plugin option `pytho
 - Not verified against every OpenCode Desktop version; the layout was written against the contract 1.22 API reference.
 - The cache window is a fixed 5 minutes, not measured.
 - Clawd is a set of still frames; the idle and typing bob uses the host's `loop` prop and is unverified.
-- The Ponytail row links (Review, Audit, Board, Details) are not ported.
+- Ponytail's reuse %, tests and per-task ledger need Claude Code tool hooks and are not ported.
 
 MIT licensed. Clawd and the band design come from Token Optimizer by Alex Greenshpun; this is an independent port.

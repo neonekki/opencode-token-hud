@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Token HUD helper. Prints one JSON object. Usage: snapshot.py <sessionID>   |   snapshot.py --dashboard
+"""Token HUD helper. Prints one JSON object. Usage: snapshot.py <sessionID>  |  --dashboard  |  --board  |  --level off|lite|full|ultra
 
 Reads, never writes (apart from two small cache files in the temp dir):
   - the Token Optimizer OpenCode engine's SQLite files (quality, context, tool calls, compactions)
   - Claude's Token Optimizer (optional): savings headline and cache lifetime via its measure.py
   - Claude's usage limits (optional): api.anthropic.com/api/oauth/usage with the Claude Code login
     token in ~/.claude/.credentials.json. Set TOKEN_HUD_NO_LIMITS=1 to turn that off.
-  - the Ponytail flag file ~/.claude/.ponytail-active
+  - the Ponytail level flag (OpenCode's, else Claude's); --level writes OpenCode's flag, which the Ponytail plugin reads every turn
 """
 import glob, json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request
 
@@ -54,12 +54,39 @@ def query(path, sql):
     except sqlite3.Error:
         return []
 
+LEVELS = ("off", "lite", "full", "ultra")
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+# OpenCode's Ponytail plugin keeps its level here; Claude Code's flag is the fallback.
+FLAGS = (os.path.join(CONFIG, "opencode", ".ponytail-active"), os.path.join(HOME, ".claude", ".ponytail-active"))
+
 def ponytail():
-    try:
-        with open(os.path.join(HOME, ".claude", ".ponytail-active")) as f:
-            return f.readline().strip().lower() or "full"
-    except OSError:
-        return "off"
+    for flag in FLAGS:
+        try:
+            with open(flag) as f:
+                level = f.readline().strip().lower()
+            if level in LEVELS:
+                return level
+        except OSError:
+            pass
+    return "off"
+
+def set_level(level):
+    ok = level in LEVELS
+    if ok:
+        os.makedirs(os.path.dirname(FLAGS[0]), exist_ok=True)
+        with open(FLAGS[0], "w") as f:
+            f.write(level)
+    print(json.dumps({"ok": ok}))
+
+def board():
+    page = os.path.join(CONFIG, "ponytail", "band", "board.html")
+    ok = os.path.exists(page)
+    if ok:
+        if os.name == "nt":
+            os.startfile(page)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", page])
+    print(json.dumps({"ok": ok}))
 
 def newest(pattern):
     hits = glob.glob(pattern, recursive=True)
@@ -135,4 +162,11 @@ def main(sid):
     print(json.dumps(out))
 
 if __name__ == "__main__":
-    dashboard() if sys.argv[-1] == "--dashboard" else main(sys.argv[-1])
+    if sys.argv[-1] == "--dashboard":
+        dashboard()
+    elif sys.argv[-1] == "--board":
+        board()
+    elif sys.argv[-2] == "--level":
+        set_level(sys.argv[-1])
+    else:
+        main(sys.argv[-1])
