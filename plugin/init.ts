@@ -160,7 +160,7 @@ export default plugin.defineWindow((ctx) => {
     if (!out || !out.includes("true")) Toast.Info("No Ponytail board yet", "The board is built by Ponytail's Claude Code band after a recorded turn.")
   }
 
-  const link = (text: string, onPress: () => void) => ui.button({ text, variant: "ghost", size: "small", onPress })
+  const link = (key: string, text: string, onPress: () => void) => ui.button({ key, text, variant: "ghost", size: "small", onPress })
 
   const mark = (id: string, tone: Tone, value: string, word: string, ring: number, badge?: string) =>
     ui.row({ key: id, gap: 5, align: "center" }, [
@@ -181,24 +181,24 @@ export default plugin.defineWindow((ctx) => {
     const span0 = srv ? now - srv.created : 0
     const cost = srv ? "$" + srv.cost.toFixed(2) : "$--"
     const dot = ui.box({ w: 8, h: 8, radius: 4, fill: level === "off" ? "text-weaker" : "status-info" })
-    const toggle = () => {
-      pony[sid] = !pony[sid]
+    const show = (on: boolean) => () => {
+      pony[sid] = on
       changed.Fire()
     }
     const review = () => slash("/ponytail-review")
     const audit = () => slash("/ponytail-audit")
 
     if (!pony[sid]) {
-      return ui.row({ w: "full", px: 14, py: 6, gap: 12, align: "center" }, [
-        ui.row({ gap: 6, align: "center", onPress: toggle, cursor: "pointer", help: "Show the four levels" }, [dot, ui.text(level, { size: 13 })]),
+      return ui.row({ key: "pt-compact", w: "full", px: 14, py: 6, gap: 12, align: "center" }, [
+        ui.row({ gap: 6, align: "center", onPress: show(true), cursor: "pointer", help: "Show the four levels" }, [dot, ui.text(level, { size: 13 })]),
         ui.text(cost, { size: 13 }),
         ...(last !== undefined ? [ui.text("last $" + last.toFixed(2), { size: 13, color: "text-weak" })] : []),
         ui.text(srv ? span(span0) : "--", { size: 13, color: "text-weak" }),
         ui.spacer(),
-        link("Review", review),
-        link("Audit", audit),
-        link("Board", () => void board()),
-        link("Details", toggle),
+        link("c-review", "Review", review),
+        link("c-audit", "Audit", audit),
+        link("c-board", "Board", () => void board()),
+        link("c-details", "Details", show(true)),
       ])
     }
 
@@ -215,20 +215,20 @@ export default plugin.defineWindow((ctx) => {
       "- session time: " + (srv ? span(span0) : "--"),
       "- ponytail: " + level,
     ].join("\n")
-    return ui.col({ w: "full", px: 14, py: 8, gap: 8 }, [
+    return ui.col({ key: "pt-detail", w: "full", px: 14, py: 8, gap: 8 }, [
       ui.row({ gap: 4, align: "center" }, [
         ...LEVELS.map((l) =>
           ui.button({ key: "lvl-" + l, text: l, size: "small", variant: l === level ? "primary" : "ghost-muted", onPress: () => void setLevel(sid, l) }),
         ),
         ui.spacer(),
-        link("Copy", () => {
+        link("d-copy", "Copy", () => {
           System.CopyText(md)
           Toast.Success("Task copied as Markdown")
         }),
-        link("Review", review),
-        link("Audit", audit),
-        link("Board", () => void board()),
-        link("Compact", toggle),
+        link("d-review", "Review", review),
+        link("d-audit", "Audit", audit),
+        link("d-board", "Board", () => void board()),
+        link("d-compact", "Compact", show(false)),
       ]),
       ui.divider(),
       ui.row({ gap: 16 }, [
