@@ -1,6 +1,6 @@
 # Token HUD for OpenCode Desktop
 
-<img src="plugin/clawd.svg" width="72" align="right" alt="Clawd">
+<img src="plugin/clawd/idle.svg" width="72" align="right" alt="Clawd">
 
 A small status band above the OpenCode Desktop composer. It is a port of the Token Optimizer desktop band for Claude, built as an OpenCode GUI plugin.
 
@@ -10,16 +10,17 @@ A small status band above the OpenCode Desktop composer. It is a port of the Tok
 
 | Mark | Source | Real data? |
 |---|---|---|
-| Headline (tokens kept out of context, quality or cache warning) | Token Optimizer engine DB + session | Yes, needs the engine |
-| Quality grade (S/A/B/C/D/F) | engine `quality_cache.resource_health` | Yes, needs the engine |
+| Headline: tokens kept out of context | Claude's Token Optimizer `measure.py status-bar` (30-day savings), else the OpenCode engine's `savings_events` | Yes, if either is installed |
+| Headline: warnings | Same sentence ladder as the Claude band: limit reached or 90%+, quality below B, cache cold or about to drop, compactions, then savings, then "All clear." | Yes |
+| Quality grade | OpenCode engine `quality_cache.resource_health` | Yes, needs the engine |
 | Context fill % | engine `quality_cache.fill_pct` | Yes, needs the engine |
-| Cache (minutes left of a 5 minute window, or cold) | OpenCode session API (idle time, tokens) | Yes, estimated from a fixed 5 minute TTL |
-| 5-hour and week limits | OpenCode does not expose them | Always `--` |
-| Ponytail mode dot | first line of `~/.claude/.ponytail-active` | Yes, `off` if the file is absent |
-| Cost and session time | OpenCode session API | Yes |
-| Details button: tool calls, compactions, score | engine DB | Yes, needs the engine |
+| Cache (minutes left, or cold) | OpenCode session idle time; lifetime from Token Optimizer (1h or 5m), else 5m | Estimated |
+| 5 hours and week limits | Claude's usage endpoint, using the Claude Code login in `~/.claude/.credentials.json` | Yes, needs Claude Code signed in. Hidden when unavailable |
+| Clawd | Still frame per state: idle, typing (busy), done, worried, panic (limit 90%+), cold, asleep (30 min idle) | Yes, no SMIL animation |
+| Ponytail dot, cost, time | `~/.claude/.ponytail-active`, OpenCode session | Yes |
+| Dashboard button | runs Claude Token Optimizer's `measure.py dashboard --user` | Only if it is installed |
 
-Without the [Token Optimizer OpenCode engine](https://www.npmjs.com/package/token-optimizer-opencode), quality, context and savings show `--`; cache, cost and time still work.
+Anything missing shows `--` or is hidden. Set `TOKEN_HUD_NO_LIMITS=1` to stop the limits request (the only network call; it sends your Claude token to api.anthropic.com, nowhere else).
 
 ## Install
 
@@ -47,12 +48,13 @@ If Python is not named `python`, `python3` or `py`, set the plugin option `pytho
 
 `plugin/init.ts` registers a `composer.before` slot. Every 5 seconds (and on session events) it asks the OpenCode server for the session and runs `plugin/snapshot.py`, which reads the engine's SQLite files read-only and prints one JSON object. Nothing is written and nothing leaves your machine. The plugin needs the `process` capability only to run that script.
 
-`gen-clawd.mjs` regenerates `clawd.svg` from the Token Optimizer desktop source (still frame, no animation).
+`gen-clawd.mjs` regenerates `plugin/clawd/*.svg` from the Token Optimizer desktop source (still frame, no animation).
 
 ## Known limits
 
 - Not verified against every OpenCode Desktop version; the layout was written against the contract 1.22 API reference.
 - The cache window is a fixed 5 minutes, not measured.
-- Clawd is a still image.
+- Clawd is a set of still frames; the idle and typing bob uses the host's `loop` prop and is unverified.
+- The Ponytail row links (Review, Audit, Board, Details) are not ported.
 
 MIT licensed. Clawd and the band design come from Token Optimizer by Alex Greenshpun; this is an independent port.
