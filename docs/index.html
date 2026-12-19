@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token HUD for OpenCode Desktop</title>
+<style>
+:root{color-scheme:dark light;--bg:#17161a;--fg:#f3f1ea;--mut:#a09d94;--card:#232227;--ok:#5fbf7a;--ac:#e08a6c}
+@media (prefers-color-scheme:light){:root{--bg:#faf8f3;--fg:#1f1e1d;--mut:#6b6861;--card:#fff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:56px 20px}
+h1{font-size:2.2rem;margin:0 0 8px}p.lead{color:var(--mut);font-size:1.1rem}
+.band{display:flex;gap:14px;align-items:center;background:var(--card);border-radius:12px;padding:12px 16px;margin:28px 0;box-shadow:0 1px 8px #0003}
+.band img{width:54px}.band b{display:block;margin-bottom:4px}
+.m{display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--mut)}.m span b{display:inline;color:var(--fg)}
+pre{background:var(--card);padding:14px;border-radius:8px;overflow:auto;font-size:.9rem}
+a{color:var(--ac)}ol li{margin:6px 0}
+</style></head><body><main>
+<h1>Token HUD</h1>
+<p class="lead">A status band above the OpenCode Desktop composer: quality, context, cache, tokens saved, Ponytail mode and session cost.</p>
+<div class="band"><img src="clawd.svg" alt="Clawd"><div>
+<b>74.7M tokens kept out of context</b>
+<div class="m"><span><b>A</b> quality</span><span><b>12%</b> context</span><span><b>4m</b> cache</span><span><b>--</b> 5-hour</span><span><b>--</b> week</span><span>● full · $0.42 · 18m</span></div>
+</div></div>
+<p><small style="color:var(--mut)">Illustrative mockup, not a screenshot. Values are examples.</small></p>
+<h2>Install</h2>
+<p>Needs OpenCode Desktop and Python 3.</p>
+<pre>irm https://raw.githubusercontent.com/neonekki/opencode-token-hud/main/install.ps1 | iex</pre>
+<pre>curl -fsSL https://raw.githubusercontent.com/neonekki/opencode-token-hud/main/install.sh | sh</pre>
+<ol><li>Open Settings &gt; Extensions &gt; Plugins.</li><li>Approve Token HUD and click Reload.</li><li>Open a session: the band sits above the composer.</li></ol>
+<h2>What is real</h2>
+<p>Quality, context and savings come from the <a href="https://www.npmjs.com/package/token-optimizer-opencode">Token Optimizer OpenCode engine</a>. Cache, cost and time come from the OpenCode session. 5-hour and week limits are not exposed by OpenCode, so they show <code>--</code>.</p>
+<p><a href="https://github.com/neonekki/opencode-token-hud">Source on GitHub</a> · MIT</p>
+</main></body></html>
