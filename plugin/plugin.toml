@@ -1,7 +1,0 @@
-id = "token-hud"
-name = "Token HUD"
-version = "1.0.0"
-contract = "1.22"
-entry = "init.ts"
-description = "Token Optimizer status band above the composer: quality, context, cache, savings, Ponytail mode, cost"
-capabilities = ["process"]

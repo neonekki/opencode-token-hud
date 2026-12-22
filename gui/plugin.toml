@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "token-hud"
+name = "Token HUD"
+version = "1.0.0"
+contract = "1.22"
+entry = "init.ts"
+description = "The Token Optimizer status bar above the composer, with Ponytail's row under it"
+capabilities = ["server-rpc"]

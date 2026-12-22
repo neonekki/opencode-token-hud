@@ -1,62 +1,80 @@
-# Token HUD for OpenCode Desktop
+# Token HUD for OpenCode
 
-<img src="plugin/clawd/idle.svg" width="72" align="right" alt="Clawd">
+The [Token Optimizer](https://github.com/alexgreensh/token-optimizer) desktop status bar, ported from Claude Code to OpenCode Desktop. It works with any model provider and adds a [Ponytail](https://github.com/DietrichGebert/ponytail) row.
 
-A small status band above the OpenCode Desktop composer. It is a port of the Token Optimizer desktop band for Claude, built as an OpenCode GUI plugin.
-
-**Page:** https://neonekki.github.io/opencode-token-hud/
-
-## What it shows
-
-| Mark | Source | Real data? |
-|---|---|---|
-| Headline: tokens kept out of context | Claude's Token Optimizer `measure.py status-bar` (30-day savings), else the OpenCode engine's `savings_events` | Yes, if either is installed |
-| Headline: warnings | Same sentence ladder as the Claude band: limit reached or 90%+, quality below B, cache cold or about to drop, compactions, then savings, then "All clear." | Yes |
-| Quality grade | OpenCode engine `quality_cache.resource_health` | Yes, needs the engine |
-| Context fill % | engine `quality_cache.fill_pct` | Yes, needs the engine |
-| Cache (minutes left, or cold) | OpenCode session idle time; lifetime from Token Optimizer (1h or 5m), else 5m | Estimated |
-| 5 hours and week limits | Claude's usage endpoint, using the Claude Code login in `~/.claude/.credentials.json` | Yes, needs Claude Code signed in. Hidden when unavailable |
-| Clawd | Still frame per state: idle, typing (busy), done, worried, panic (limit 90%+), cold, asleep (30 min idle) | Yes, no SMIL animation |
-| Ponytail row (level dot, cost, last turn, time, Review, Audit, Board, Details) | Level from OpenCode's `~/.config/opencode/.ponytail-active` (Claude's flag as fallback). Click the level or Details for the detail mode: off/lite/full/ultra buttons write that flag, plus cost, tokens and time columns and Copy | Yes |
-| Review, Audit | type `/ponytail-review` or `/ponytail-audit` into the composer (press Enter; plugins cannot submit) | Yes |
-| Board | opens `~/.config/ponytail/band/board.html` if it exists | Only if Claude Code's Ponytail band built one |
-| Dashboard button | runs Claude Token Optimizer's `measure.py dashboard --user` | Only if it is installed |
-
-Anything missing shows `--` or is hidden. Set `TOKEN_HUD_NO_LIMITS=1` to stop the limits request (the only network call; it sends your Claude token to api.anthropic.com, nowhere else).
+![The bar in dark mode](docs/dark.png)
+![The bar in light mode, details open](docs/light.png)
 
 ## Install
 
-Requires OpenCode Desktop (plugin contract 1.22) and Python 3 on your PATH.
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/neonekki/opencode-token-hud/main/install.ps1 | iex
-```
-
-macOS / Linux:
+Needs OpenCode Desktop (GUI plugin contract 1.22 or newer).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/neonekki/opencode-token-hud/main/install.sh | sh
+opencode plugin add token-optimizer-opencode
+opencode plugin add github:neonekki/opencode-token-hud
+opencode plugin add @dietrichgebert/ponytail
 ```
 
-Or copy the `plugin/` folder to `~/.config/opencode/plugins/token-hud-gui/`.
+Restart OpenCode, then approve **Token HUD** in Settings > Extensions > Plugins.
 
-Then open **Settings > Extensions > Plugins**, approve **Token HUD**, click **Reload**, and open a session. The band appears above the composer. A changed plugin file asks for approval again.
+The first plugin is Token Optimizer's own engine; it measures quality and savings and makes the checkpoints. Ponytail is optional. Without either one the bar still runs and says what is missing.
 
-If Python is not named `python`, `python3` or `py`, set the plugin option `python` to its path.
+Coming from the old version of this repo? Remove its `token-hud` folder from your OpenCode plugins first.
 
-## How it works
+## What it shows
 
-`plugin/init.ts` registers a `composer.before` slot. Every 5 seconds (and on session events) it asks the OpenCode server for the session and runs `plugin/snapshot.py`, which reads the engine's SQLite files read-only and prints one JSON object. Nothing is written and nothing leaves your machine. The plugin needs the `process` capability only to run that script.
+- **Clawd** acts out the session: reading, typing, lifting for subagents, waving when you are asked something, asleep when idle.
+- **The headline** names the one thing that matters most, with at most one button. When all is calm it shows your savings.
+- **Five marks**: quality grade, context fill, cache countdown, 5-hour limit, weekly limit. Press one for its explanation.
+- **▾** unfolds the branch, session time, tool calls, compactions, last checkpoint and savings.
+- **Clean up** compacts the session.
+- **Start fresh** asks for a second press, saves a checkpoint, opens a new session and hands the checkpoint to your first message.
+- **Keep warm** repeats the last request with a one-word reply so the provider's cache does not drop. It costs a little usage.
+- **Dashboard ↗** builds Token Optimizer's dashboard and opens it.
+- **Ponytail**: level, cost, last turn and time. **Details** has the four levels and the full figures. Review and Audit type the command for you; press Enter to send it.
 
-`gen-clawd.mjs` regenerates `plugin/clawd/*.svg` from the Token Optimizer desktop source (still frame, no animation).
+## Providers
 
-## Known limits
+| Mark | Where it comes from |
+|---|---|
+| Quality, context | Token Optimizer's engine and OpenCode's own token counts, for every provider |
+| Cache | The lifetime the request asked for, else what this session's history shows. A provider that reports no cached tokens shows `--` |
+| 5-hour and weekly limits | Headers on Claude and ChatGPT plan replies, and OpenCode Go's usage. Other providers have no such limits, so the marks are hidden |
 
-- Not verified against every OpenCode Desktop version; the layout was written against the contract 1.22 API reference.
-- The cache window is a fixed 5 minutes, not measured.
-- Clawd is a set of still frames; the idle and typing bob uses the host's `loop` prop and is unverified.
-- Ponytail's reuse %, tests and per-task ledger need Claude Code tool hooks and are not ported.
+The HUD makes no requests of its own except Keep warm.
 
-MIT licensed. Clawd and the band design come from Token Optimizer by Alex Greenshpun; this is an independent port.
+## Settings
+
+Set these as plugin options in `opencode.json`:
+
+```json
+{ "plugins": [{ "package": "github:neonekki/opencode-token-hud", "options": { "timeFormat": "24h" } }] }
+```
+
+| Option | Default | |
+|---|---|---|
+| `enabled` | `true` | Show the bar |
+| `animate` | `true` | Let Clawd move. Your system's reduced-motion setting is always respected |
+| `cards` | `true` | Explanations when a mark is pressed |
+| `savings` | `true` | Savings figures |
+| `ponytail` | `true` | The Ponytail row |
+| `timeFormat` | your locale | `"12h"` or `"24h"` |
+| `autoKeepWarm` | `0` | Keep the cache warm by itself, at most this many times in a row. Each one costs usage |
+| `dataDir` | Token Optimizer's | Set it only if you set it for the engine |
+
+The original's `TOKEN_OPTIMIZER_STATUS_BAR`, `_ANIMATE`, `_CARDS`, `_SAVINGS` and `_TIME_FORMAT` environment variables work too.
+
+## Differences from the original
+
+- Keep warm works with every provider that reports caching, not only Claude.
+- `autoKeepWarm`, the Ponytail row and the OpenCode Go limits are new.
+- The engine does not record what drags quality down, so the quality explanation leaves it out.
+- In dark mode the card uses your OpenCode theme's colour.
+
+## Development
+
+`npm install`, then `npm run typecheck` and `npm test`. There is no build step. `src/` runs in the OpenCode server and `gui/` in the desktop app.
+
+## License
+
+Token Optimizer is by Alex Greenshpun, under the PolyForm Noncommercial License 1.0.0 with a small-business permission. This port is derived from it and carries the same terms: see [LICENSE](LICENSE) and [LICENSE-SMALL-BUSINESS.md](LICENSE-SMALL-BUSINESS.md). It is not affiliated with Anthropic or Token Optimizer.
