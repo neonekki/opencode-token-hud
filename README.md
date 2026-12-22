@@ -15,7 +15,7 @@ opencode plugin add github:neonekki/opencode-token-hud
 opencode plugin add @dietrichgebert/ponytail
 ```
 
-Restart OpenCode, then approve **Token HUD** in Settings > Extensions > Plugins.
+Restart OpenCode and press **Enable** when it asks about Token HUD.
 
 The first plugin is Token Optimizer's own engine; it measures quality and savings and makes the checkpoints. Ponytail is optional. Without either one the bar still runs and says what is missing.
 
